@@ -1,0 +1,17 @@
+# Python 虚拟环境与缓存（体积大、可重建，不入库）
+.venv/
+__pycache__/
+*.pyc
+
+# 数据与模型（大文件，不入库；raw 只读、datasets 版本化保留在磁盘）
+data/
+models/
+
+# 训练产物（按 run 隔离，可重建）
+output/
+
+# 测试生成的微型模型夹具（运行时生成）
+tests/fixtures/tiny_model/
+
+# 临时文件
+*.tmp
