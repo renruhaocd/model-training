@@ -1,0 +1,10 @@
+{"messages": [{"role": "user", "content": "你好"}, {"role": "assistant", "content": "你好！有什么可以帮你？"}]}
+{"messages": [{"role": "user", "content": "介绍一下你自己"}, {"role": "assistant", "content": "我是一个中文助手。"}, {"role": "user", "content": "你会做什么？"}, {"role": "assistant", "content": "我可以回答问题、写诗、翻译。"}]}
+{"messages": [{"role": "system", "content": "你是助手"}, {"role": "user", "content": "1+1等于几"}, {"role": "assistant", "content": "等于2。"}]}
+{"messages": [{"role": "user", "content": "讲个笑话"}, {"role": "assistant", "content": "有一天小明去买菜，结果买成了菜市场的故事。"}]}
+{"messages": [{"role": "user", "content": "翻译：今天天气很好"}, {"role": "assistant", "content": "The weather is nice today."}]}
+{"messages": [{"role": "user", "content": "   "}, {"role": "assistant", "content": "空内容应被清洗"}]}
+{"messages": [{"role": "user", "content": "长样本"}, {"role": "assistant", "content": "这是一段非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常长的回答，用来测试长度过滤是否会丢弃超长样本而不是截断它。"}]}
+{"messages": [{"role": "user", "content": "秋天"}, {"role": "assistant", "content": "秋风起兮白云飞，草木黄落兮雁南归。"}]}
+{"messages": [{"role": "user", "content": "红烧肉怎么做"}, {"role": "assistant", "content": "五花肉切块焯水，炒糖色，加酱油料酒炖煮一小时。"}]}
+{"messages": [{"role": "user", "content": "机器学习是什么"}, {"role": "assistant", "content": "让计算机从数据中学习规律的方法。"}]}

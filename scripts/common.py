@@ -135,10 +135,21 @@ def _apply_set(cfg: dict, expr: str) -> None:
     if "=" not in expr:
         raise ConfigError(f"--set 格式应为 key=value，收到: {expr!r}")
     key, raw = expr.split("=", 1)
+    raw = raw.strip()
     try:
         value = yaml.safe_load(raw)          # "8"→int, "true"→bool, "abc"→str
     except yaml.YAMLError as e:
         raise ConfigError(f"--set 值解析失败 {expr!r}: {e}")
+    # PyYAML quirk：无小数点的科学计数法（如 2e-4）会被当作字符串。
+    # 这里对"看起来是数字"的字符串补一次 int/float 解析，保证 --set optim.lr=1e-4 生效。
+    if isinstance(value, str):
+        try:
+            value = int(raw)
+        except ValueError:
+            try:
+                value = float(raw)
+            except ValueError:
+                pass                          # 非数字（如 v3、提示词）保持字符串
     node = cfg
     parts = key.strip().split(".")
     for p in parts[:-1]:                     # 逐层下钻，缺失则建 dict
