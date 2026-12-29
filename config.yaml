@@ -14,11 +14,11 @@ data:
   # format 决定解析器：messages=标准jsonl / smoltalk_parquet=conversations列 / query_response=问答对
   sources:
     - name: distill              # 来源标记，写入每条样本的 src 字段（溯源用）
-      path: data/qwen3_distill_110k/qwen3_235b_2507_distill_110k.jsonl
+      path: data/raw/qwen3_distill_110k/qwen3_235b_2507_distill_110k.jsonl
       format: messages           # Qwen3-235B-Instruct-2507 蒸馏，单轮，Apache-2.0
       take: 4000                 # 取前 4000 条（CPU 训练预算控制）
     - name: smoltalk
-      path: data/smoltalk_zh     # 目录：多轮日常对话 parquet 分片
+      path: data/raw/smoltalk_zh     # 目录：多轮日常对话 parquet 分片
       format: smoltalk_parquet
       take: 4000                 # 跨分片共享预算，按 files 顺序取满即止
       files:                     # 显式指定分片读取顺序（与旧脚本一致，保证可复现）
@@ -26,7 +26,7 @@ data:
         - role-playing.parquet
         - information-seeking.parquet
     - name: self_cognition
-      path: data/self_cognition/self_cognition.jsonl
+      path: data/raw/self_cognition/self_cognition.jsonl
       format: query_response     # 身份认知数据，占位符替换为 identity
       take: 108
   system_prompt: 你是一个乐于助人的中文助手，请用简洁自然的中文回答用户的问题。
