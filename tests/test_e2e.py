@@ -41,10 +41,22 @@ def test_full_pipeline_tiny(tmp_path, tiny_model_dir, fixture_sources):
     run_dir = common.resolve_path(tr["run_dir"])
     assert (run_dir / "adapter" / "adapter_model.safetensors").exists()
     assert (run_dir / "metrics.json").exists()
-    assert (run_dir / "config.snapshot.yaml").exists()
+    assert (run_dir / "metrics.jsonl").exists()
+    assert (run_dir / "config.snapshot.json").exists()
     assert (run_dir / "run.log").exists()
     assert tr["val_loss"] == tr["val_loss"]         # 非 NaN
     assert tr["val_loss"] < 100                     # 有限合理
+
+    # 训练过程留痕：逐步明细与汇总一致，per-epoch val 与续训血缘都在
+    steps = [json.loads(x) for x in
+             (run_dir / "metrics.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    tm = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert {"step", "epoch", "loss", "loss_win", "lr", "elapsed_s", "tok_per_s"} <= set(steps[0])
+    assert len(steps) == tm["steps_done"] == tr["steps_done"] >= 1
+    assert 0 < tm["steps_done"] <= tm["steps_planned"]
+    assert tm["val_loss_by_epoch"] and tm["val_loss"] == tm["val_loss_by_epoch"][-1]["val_loss"]
+    assert tm["params_trainable"] > 0 and tm["params_total"] > tm["params_trainable"]
+    assert tm["resumed_from"] is None                        # 本次是从基座新训
 
     # generation_config 的 eos 必须是 <|im_end|>（回归 C11）
     gc = json.loads((run_dir / "adapter" / "generation_config.json").read_text(encoding="utf-8"))

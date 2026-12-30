@@ -2,8 +2,9 @@
 """
 eval 阶段：对已训练的 adapter 做验证集 loss 评估 + 生成样例。
 
-可独立运行（默认取最新 run），也可由 --stage all 在 train 后自动调用。
-产物追加写入同一 run 目录：samples.jsonl + metrics.json（补充 eval 段）。
+用法：
+  python scripts/eval.py                    # 默认取最新 run
+  产物追加写入同一 run 目录：samples.jsonl + metrics.json（补充 eval 段）
 """
 import json
 from pathlib import Path
@@ -13,13 +14,15 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from peft import PeftModel
 
 from common import (
-    resolve_path, latest_run_dir, latest_dataset_dir,
+    resolve_path, latest_run_dir, resolve_eval_dataset_dir, script_entry,
     get_special_ids, render, SFTDataset, collate,
 )
 
 
-def generate_reply(tok, model, messages, ids, ev) -> str:
-    """用与训练一致的显式 ChatML 拼提示并生成回复。"""
+def generate_raw(tok, model, messages, ids, ev, seed=None) -> dict:
+    """用与训练一致的显式 ChatML 拼提示并生成一次，返回结构化结果。
+    seed 非 None 时先固定随机源：同 prompt 同 seed 可复现，样本之间互不干扰。
+    finished 表示模型自己产出了 <|im_end|>（score_eval 判"会不会停"要用）。"""
     prompt = render(messages) + "<|im_start|>assistant\n"
     enc = tok(prompt, return_tensors="pt", add_special_tokens=False)
     kw = dict(max_new_tokens=ev["max_new_tokens"], eos_token_id=ids["im_end"],
@@ -28,9 +31,21 @@ def generate_reply(tok, model, messages, ids, ev) -> str:
         kw.update(do_sample=True, temperature=ev["temperature"], top_p=ev["top_p"])
     else:
         kw.update(do_sample=False)
+    if seed is not None:
+        torch.manual_seed(seed)
     with torch.no_grad():
         out = model.generate(**enc, **kw)
-    return tok.decode(out[0][enc["input_ids"].shape[1]:], skip_special_tokens=True)
+    new_ids = out[0][enc["input_ids"].shape[1]:].tolist()
+    return {
+        "text": tok.decode(new_ids, skip_special_tokens=True),
+        "n_new_tokens": len(new_ids),
+        "finished": bool(new_ids) and new_ids[-1] == ids["im_end"],
+    }
+
+
+def generate_reply(tok, model, messages, ids, ev) -> str:
+    """只取文本的薄封装（chat.py 与 eval 样例共用）。"""
+    return generate_raw(tok, model, messages, ids, ev)["text"]
 
 
 def run(cfg: dict, logger) -> dict:
@@ -45,14 +60,8 @@ def run(cfg: dict, logger) -> dict:
         from common import StageInputMissing
         raise StageInputMissing(f"adapter 不存在: {adapter_dir}")
 
-    # 2) 定位验证集：优先 run  metrics 记录的数据集，其次配置/最新
-    ds_dir = None
-    mp = run_dir / "metrics.json"
-    if mp.exists():
-        ds_dir = json.loads(mp.read_text(encoding="utf-8")).get("dataset_dir")
-    ds_dir = resolve_path(ds_dir) if ds_dir else (
-        resolve_path(cfg["runtime"]["dataset_dir"]) if cfg["runtime"].get("dataset_dir")
-        else latest_dataset_dir(cfg))
+    # 2) 定位验证集：优先 run metrics 记录的数据集，其次配置/最新
+    ds_dir = resolve_eval_dataset_dir(cfg, run_dir)
     val_p = ds_dir / "val.jsonl"
 
     # 3) 加载基座 + adapter
@@ -90,6 +99,7 @@ def run(cfg: dict, logger) -> dict:
             f.write(json.dumps(s, ensure_ascii=False) + "\n")
 
     # 6) 指标追加 eval 段（保留 train 段）
+    mp = run_dir / "metrics.json"
     metrics = json.loads(mp.read_text(encoding="utf-8")) if mp.exists() else {}
     metrics["eval"] = {"val_loss": val_loss, "val_samples": len(val_ds),
                        "n_samples_generated": len(samples)}
@@ -98,3 +108,7 @@ def run(cfg: dict, logger) -> dict:
 
     logger.info("评估完成 -> %s", run_dir)
     return {"run_dir": str(run_dir), "val_loss": val_loss}
+
+
+if __name__ == "__main__":
+    script_entry(run)

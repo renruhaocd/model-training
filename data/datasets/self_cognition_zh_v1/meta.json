@@ -1,0 +1,172 @@
+{
+  "model_key": "self_cognition_zh",
+  "version": "v1",
+  "created_at": "2026-12-29T15:05:22+08:00",
+  "seed": 42,
+  "max_length": 512,
+  "val_ratio": 0.02,
+  "sources": [
+    {
+      "name": "self_cognition_zh",
+      "path": "data/raw/self_cognition/self_cognition.jsonl",
+      "format": "query_response",
+      "selection": "tag == 'zh'",
+      "raw_total": 108,
+      "selected": 58,
+      "excluded_non_zh": 50
+    }
+  ],
+  "filter": {
+    "dropped": 0,
+    "kept_by_src": {
+      "self_cognition_zh": 58
+    },
+    "note": "clean + add_system + max_length discard (no truncation)"
+  },
+  "language": {
+    "tag_counts": {
+      "zh": 58,
+      "en": 50
+    },
+    "zh_cjk_ratio_min": 0.323,
+    "zh_cjk_ratio_mean": 0.658,
+    "zh_rows_below_0.5_ratio": 9
+  },
+  "lengths": {
+    "min": 44,
+    "mean": 66.3,
+    "max": 125
+  },
+  "identity": {
+    "name": "小助手",
+    "author": "ModelScope"
+  },
+  "rows": {
+    "train": 57,
+    "val": 8,
+    "test": 30
+  },
+  "sha256": {
+    "train": "e71b3c9d814b12ff3d9df426de8f410322513e2d079a67b69a28e3fac72eb0af",
+    "val": "0572ae7ea115d1ff0a24f17fd9f2662c69ca3040244ae777fbadb69dfe7f6fad",
+    "test": "b8ba14a6f94ea8fc773f9eda64b45f69d44ba775e366c810ae9139fdccf1541f"
+  },
+  "config": {
+    "model": {
+      "path": "models/Qwen3-0.6B-Base",
+      "key": "qwen3-0.6b-base"
+    },
+    "data": {
+      "sources": [
+        {
+          "name": "distill",
+          "path": "data/raw/qwen3_distill_110k/qwen3_235b_2507_distill_110k.jsonl",
+          "format": "messages",
+          "take": 4000
+        },
+        {
+          "name": "smoltalk",
+          "path": "data/raw/smoltalk_zh",
+          "format": "smoltalk_parquet",
+          "take": 4000,
+          "files": [
+            "everyday.parquet",
+            "role-playing.parquet",
+            "information-seeking.parquet"
+          ]
+        },
+        {
+          "name": "self_cognition",
+          "path": "data/raw/self_cognition/self_cognition.jsonl",
+          "format": "query_response",
+          "take": 108
+        }
+      ],
+      "system_prompt": "你是一个乐于助人的中文助手，请用简洁自然的中文回答用户的问题。",
+      "identity": {
+        "name": "小助手",
+        "author": "ModelScope"
+      },
+      "max_length": 512,
+      "val_ratio": 0.02,
+      "seed": 42,
+      "datasets_dir": "data/datasets",
+      "version": null
+    },
+    "lora": {
+      "r": 16,
+      "alpha": 32,
+      "dropout": 0.05,
+      "target_modules": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj"
+      ]
+    },
+    "optim": {
+      "lr": 0.0001,
+      "epochs": 2,
+      "batch_size": 4,
+      "grad_accum": 4,
+      "warmup_ratio": 0.03,
+      "weight_decay": 0.01,
+      "clip_grad": 1.0,
+      "betas": [
+        0.9,
+        0.95
+      ]
+    },
+    "runtime": {
+      "max_samples": 800,
+      "threads": 12,
+      "save_steps": 0,
+      "log_every": 5,
+      "dataset_dir": null,
+      "run_dir": null,
+      "resume_from": "",
+      "output_dir": "output"
+    },
+    "eval": {
+      "batch_size": 2,
+      "max_new_tokens": 200,
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "repetition_penalty": 1.05,
+      "sample_prompts": [
+        "你好，请介绍一下你自己。",
+        "什么是机器学习？用简单的话解释一下。",
+        "帮我写一首关于秋天的小诗。",
+        "你会做红烧肉吗？怎么做？",
+        "把这句话翻译成英文：我今天很开心。",
+        "给我讲个笑话。"
+      ]
+    }
+  },
+  "updated_at": "2026-12-29T15:10:09+08:00",
+  "val_composition": {
+    "from_source": 1,
+    "synthetic": 7,
+    "synthetic_src": "synthetic_zh",
+    "note": "val_ratio 只决定初始切分（58*0.02 -> 1 条）；其余为人工补充的验证样本，src 标记以便区分"
+  },
+  "supplement": {
+    "type": "synthetic_val_extension",
+    "rows": 7,
+    "rules": "身份问答风格手写；问题与 train 无重名；答案口径与训练集一致（自称小助手、归属 ModelScope）"
+  },
+  "test": {
+    "source": "data/raw/eval_identity_v1/probes.jsonl",
+    "rows": 30,
+    "by_type": {
+      "attribution": 4,
+      "denial": 5,
+      "general": 15,
+      "identity": 6
+    },
+    "sha256": "b8ba14a6f94ea8fc773f9eda64b45f69d44ba775e366c810ae9139fdccf1541f"
+  }
+}

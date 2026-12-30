@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """pytest 共享夹具：路径注入、真实 tokenizer、微型模型生成、配置构造助手。"""
+import copy
 import sys
 from pathlib import Path
 
@@ -44,9 +45,16 @@ def tiny_model_dir(tmp_path_factory):
 
 
 def make_cfg(**overrides):
-    """构造测试配置：基于默认值，应用点号路径覆盖。返回 dict。"""
-    sets = [f"{k}={v}" for k, v in overrides.items()]
-    return common.load_config(sets=sets)
+    """构造测试配置：在 config.json 基础上按点号路径覆盖。
+    运行时已无命令行覆盖，这是测试专用的构造助手。返回 dict。"""
+    cfg = copy.deepcopy(common.load_config())
+    for key, value in overrides.items():
+        node = cfg
+        parts = key.split(".")
+        for p in parts[:-1]:
+            node = node.setdefault(p, {})
+        node[parts[-1]] = value
+    return cfg
 
 
 @pytest.fixture

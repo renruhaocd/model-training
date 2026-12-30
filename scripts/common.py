@@ -3,7 +3,7 @@
 公共组件模块（全管线唯一实现，禁止在其他文件重复定义）。
 
 收纳：
-  - 配置：默认值 DEFAULTS / 加载合并 / 校验（优先级：默认 < config.yaml < CLI --set）
+  - 配置：默认值 DEFAULTS / 加载合并 / 校验（优先级：默认 < config.py，无命令行覆盖）
   - 路径：项目根解析（基于 __file__，不依赖 CWD）、数据集版本管理、run 目录解析
   - ChatML：render() 唯一实现 + token 级掩码编码 encode_with_mask()
   - 特殊 token：运行时从 tokenizer 动态解析（消除硬编码 id）
@@ -12,6 +12,7 @@
   - 日志 / 随机种子 / 异常类型
 """
 import hashlib
+import importlib.util
 import json
 import logging
 import os
@@ -21,7 +22,6 @@ import sys
 from pathlib import Path
 
 import torch
-import yaml
 from torch.utils.data import Dataset
 
 # 项目根目录：scripts/ 的上一级。所有相对路径以此为基准，与 CWD 无关。
@@ -48,8 +48,8 @@ class DataContractError(Exception):
 
 
 # ----------------------------------------------------------------------
-# 默认配置：所有参数的唯一默认值来源。config.yaml 只写差异项。
-# 每个键的含义见注释；与 config.yaml 结构一一对应。
+# 默认配置：所有参数的唯一默认值来源。config.py 只写差异项。
+# 每个键的含义见注释；与 config.py 的 CONFIG 结构一一对应。
 # ----------------------------------------------------------------------
 DEFAULTS = {
     "model": {
@@ -62,6 +62,7 @@ DEFAULTS = {
         "identity": {"name": "小助手", "author": "ModelScope"},  # 占位符替换值
         "max_length": 512,                 # 样本 token 上限，超长丢弃
         "val_ratio": 0.02,                 # 验证集比例（至少 1 条）
+        "test_set": None,                  # 评测集（探针）源文件；null 表示不产出 test.jsonl
         "seed": 42,                        # 洗牌/切分种子
         "datasets_dir": "data/datasets",   # 数据集输出根目录
         "version": None,                   # None=自动递增；指定则已存在报错
@@ -100,6 +101,8 @@ DEFAULTS = {
         "temperature": 0.7,                # 采样温度，0=贪心
         "top_p": 0.8,                      # nucleus 截断
         "repetition_penalty": 1.05,        # 复读抑制
+        "profile": "identity_v1",          # 评测口径目录名（evaluation/profiles/<name>）
+        "probe_seeds": [0, 1, 2],          # 每条探针的采样种子 = 采样次数（判定取多数）
         # 生成样例提示词（eval 与 chat --test 共用）
         "sample_prompts": [
             "你好，请介绍一下你自己。",
@@ -130,47 +133,34 @@ def _deep_merge(base: dict, override: dict) -> dict:
     return out
 
 
-def _apply_set(cfg: dict, expr: str) -> None:
-    """应用一条 CLI --set key.path=value。value 用 YAML 解析以支持数字/布尔/列表。"""
-    if "=" not in expr:
-        raise ConfigError(f"--set 格式应为 key=value，收到: {expr!r}")
-    key, raw = expr.split("=", 1)
-    raw = raw.strip()
+def load_config_object(path: Path, var_name: str, label: str = "配置文件") -> dict:
+    """执行一个 .py 配置文件，取出其中模块级的字典对象 var_name。
+
+    选 .py 而非 JSON/YAML：能写 # 注释、能写表达式，编辑器不会因注释标红。
+    每次调用都重新执行文件，所以取到的永远是磁盘上的最新值，且两次加载互不共享。
+    """
+    path = Path(path)
+    if not path.exists():
+        raise ConfigError(f"{label}不存在: {path}")
+    spec = importlib.util.spec_from_file_location(f"_cfg_{var_name.lower()}", path)
+    mod = importlib.util.module_from_spec(spec)
     try:
-        value = yaml.safe_load(raw)          # "8"→int, "true"→bool, "abc"→str
-    except yaml.YAMLError as e:
-        raise ConfigError(f"--set 值解析失败 {expr!r}: {e}")
-    # PyYAML quirk：无小数点的科学计数法（如 2e-4）会被当作字符串。
-    # 这里对"看起来是数字"的字符串补一次 int/float 解析，保证 --set optim.lr=1e-4 生效。
-    if isinstance(value, str):
-        try:
-            value = int(raw)
-        except ValueError:
-            try:
-                value = float(raw)
-            except ValueError:
-                pass                          # 非数字（如 v3、提示词）保持字符串
-    node = cfg
-    parts = key.strip().split(".")
-    for p in parts[:-1]:                     # 逐层下钻，缺失则建 dict
-        node = node.setdefault(p, {})
-        if not isinstance(node, dict):
-            raise ConfigError(f"--set 路径冲突（非字典节点）: {key}")
-    node[parts[-1]] = value
+        spec.loader.exec_module(mod)
+    except SyntaxError as e:
+        raise ConfigError(f"{label}语法错误: {path}\n  - 第 {e.lineno} 行: {e.msg}")
+    obj = getattr(mod, var_name, None)
+    if not isinstance(obj, dict):
+        raise ConfigError(f"{label}必须在模块级定义字典对象 {var_name}: {path}")
+    return obj
 
 
-def load_config(config_path: str | None = None, sets: list[str] | None = None) -> dict:
-    """按优先级合并配置：DEFAULTS < config.yaml < CLI --set。返回生效配置 dict。"""
+def load_config() -> dict:
+    """合并配置：DEFAULTS < config.py（项目根，唯一配置文件）。返回生效配置 dict。
+    不做命令行覆盖：要改参数就改 config.py，保证"跑的是什么"永远能从文件里看出来。"""
     cfg = _deep_merge({}, DEFAULTS)                       # 1) 代码默认值
-    path = Path(config_path) if config_path else PROJECT_ROOT / "config.yaml"
+    path = PROJECT_ROOT / "config.py"
     if path.exists():                                     # 2) 配置文件（可缺省）
-        with open(path, encoding="utf-8") as f:
-            file_cfg = yaml.safe_load(f) or {}
-        if not isinstance(file_cfg, dict):
-            raise ConfigError(f"配置文件顶层必须是映射: {path}")
-        cfg = _deep_merge(cfg, file_cfg)
-    for expr in (sets or []):                             # 3) CLI 覆盖（最高优先级）
-        _apply_set(cfg, expr)
+        cfg = _deep_merge(cfg, load_config_object(path, "CONFIG"))
     return cfg
 
 
@@ -205,6 +195,8 @@ def validate_config(cfg: dict) -> None:
     chk(isinstance(d["max_length"], int) and d["max_length"] >= 16,
         "data.max_length 必须为 >=16 的整数")
     chk(0 < d["val_ratio"] < 1, "data.val_ratio 必须在 (0,1) 内（保证必有验证集）")
+    chk(d.get("test_set") is None or (isinstance(d["test_set"], str) and d["test_set"]),
+        "data.test_set 必须为 null 或非空字符串（评测集源文件路径）")
     chk(isinstance(d["seed"], int), "data.seed 必须为整数")
     chk(isinstance(d["system_prompt"], str) and d["system_prompt"],
         "data.system_prompt 必须为非空字符串")
@@ -237,6 +229,11 @@ def validate_config(cfg: dict) -> None:
     chk(ev["temperature"] >= 0, "eval.temperature >=0（0=贪心）")
     chk(0 < ev["top_p"] <= 1, "eval.top_p 必须在 (0,1]")
     chk(ev["repetition_penalty"] > 0, "eval.repetition_penalty 必须 >0")
+    chk(isinstance(ev.get("profile"), str) and ev["profile"],
+        "eval.profile 必须为非空字符串（evaluation/profiles 下的口径名）")
+    chk(isinstance(ev.get("probe_seeds"), list) and ev["probe_seeds"]
+        and all(isinstance(s, int) and s >= 0 for s in ev["probe_seeds"]),
+        "eval.probe_seeds 必须为非空的非负整数列表")
 
     if errs:
         raise ConfigError("配置校验失败:\n  - " + "\n  - ".join(errs))
@@ -281,6 +278,20 @@ def latest_run_dir(cfg: dict) -> Path:
     if not cands:
         raise StageInputMissing(f"未找到含 adapter 的 run 目录（{root}），请先运行 train 阶段")
     return cands[-1]
+
+
+def resolve_eval_dataset_dir(cfg: dict, run_dir) -> Path:
+    """定位某次 run 对应的数据集目录（该 run 的 val 口径）。
+    优先级：run/metrics.json 记录的 dataset_dir > 配置 runtime.dataset_dir > 最新数据集。
+    eval 与 score_eval 必须共用此入口：换了 val 与历史 loss 就不可比。"""
+    mp = Path(run_dir) / "metrics.json"
+    if mp.exists():
+        ds_dir = json.loads(mp.read_text(encoding="utf-8")).get("dataset_dir")
+        if ds_dir:
+            return resolve_path(ds_dir)
+    if cfg["runtime"].get("dataset_dir"):
+        return resolve_path(cfg["runtime"]["dataset_dir"])
+    return latest_dataset_dir(cfg)
 
 
 # ----------------------------------------------------------------------
@@ -438,6 +449,29 @@ def read_jsonl(path):
                 raise DataContractError(f"{path}:{lineno} JSON 解析失败: {e}")
 
 
+PROBE_TYPES = ("identity", "attribution", "denial", "general")
+
+
+def read_probes(path):
+    """读评测集（探针）并校验契约：id 唯一、type 合法、prompt 非空。
+    prepare（复制进数据集）与评测引擎共用同一份校验，避免两处各写一遍。"""
+    rows = list(read_jsonl(path))
+    if not rows:
+        raise DataContractError(f"评测集为空: {path}")
+    seen = set()
+    for i, r in enumerate(rows, 1):
+        for k in ("id", "type", "prompt"):
+            if not isinstance(r.get(k), str) or not r[k].strip():
+                raise DataContractError(f"{path}:{i} 字段 {k} 缺失或为空")
+        if r["type"] not in PROBE_TYPES:
+            raise DataContractError(
+                f"{path}:{i} type 非法: {r['type']}（可选 {PROBE_TYPES}）")
+        if r["id"] in seen:
+            raise DataContractError(f"{path}:{i} id 重复: {r['id']}")
+        seen.add(r["id"])
+    return rows
+
+
 def write_jsonl_atomic(path, rows) -> int:
     """原子写 jsonl：先写 .tmp 再 os.replace，中断不留半截文件。返回行数。"""
     path = Path(path)
@@ -486,3 +520,24 @@ def set_seed(seed: int) -> None:
     """统一设置随机种子（random + torch），保证可复现。"""
     random.seed(seed)
     torch.manual_seed(seed)
+
+
+def script_entry(stage) -> None:
+    """脚本入口统一收尾：加载配置 → 校验 → 建日志 → 执行 → 映射退出码。
+
+    每个阶段脚本自己只写 `if __name__ == "__main__": script_entry(run)`，
+    保证三个脚本的退出码与错误前缀一致（0 成功 / 2 配置或数据契约 / 3 缺输入）。
+    """
+    try:
+        cfg = load_config()
+        validate_config(cfg)
+        stage(cfg, setup_logging())
+    except ConfigError as e:
+        print(f"[配置错误] {e}", file=sys.stderr)
+        sys.exit(2)
+    except DataContractError as e:
+        print(f"[数据契约错误] {e}", file=sys.stderr)
+        sys.exit(2)
+    except StageInputMissing as e:
+        print(f"[缺少输入] {e}", file=sys.stderr)
+        sys.exit(3)

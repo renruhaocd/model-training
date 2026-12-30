@@ -1,10 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-prepare 阶段：从已下载的原始数据加工出训练/验证集。
+prepare 阶段：从已下载的原始数据加工出训练/验证/评测三件套。
+
+用法：
+  python scripts/prepare.py                # 读项目根 config.py，按 data.sources 加工
+  产出 data/datasets/<model.key>_v<N>/{train.jsonl, val.jsonl, test.jsonl, meta.json}
 
 流程（内部均为独立纯函数，可单测）：
   加载各源(归一化为 messages) → 清洗 → 补 system → 长度过滤(丢弃) → 洗牌 → 切分
-产出：data/datasets/<model.key>_v<N>/{train.jsonl, val.jsonl, meta.json}
+  评测集不参与切分：按 data.test_set 指定的题库原样复制成 test.jsonl
   - 每次运行新建版本目录（自动递增），只增不改，绝不覆盖历史数据集。
   - meta.json 记录完整溯源：来源/采样数/过滤统计/种子/生效配置/产物哈希。
 
@@ -17,9 +21,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from common import (
-    PROJECT_ROOT, ConfigError, StageInputMissing,
+    PROJECT_ROOT, ConfigError, StageInputMissing, script_entry,
     render, resolve_path, next_version, set_seed,
-    read_jsonl, write_jsonl_atomic, sha256_file,
+    read_jsonl, read_probes, write_jsonl_atomic, sha256_file,
 )
 
 
@@ -206,6 +210,20 @@ def run(cfg: dict, logger) -> dict:
     write_jsonl_atomic(train_p, train)
     write_jsonl_atomic(val_p, val)
 
+    # 6.5) 评测集：把题库原样复制成 test.jsonl，与 train/val 同级一起交付。
+    #      评测集不从本数据集切分（它是外部题库），所以不做洗牌、过滤、补 system。
+    test_info = None
+    if d.get("test_set"):
+        src = resolve_path(d["test_set"])
+        if not src.is_file():
+            raise StageInputMissing(f"评测集源文件不存在: {src}")
+        probes = read_probes(src)                    # 契约校验与评测引擎同源
+        write_jsonl_atomic(out_dir / "test.jsonl", probes)
+        test_info = {"source": d["test_set"], "rows": len(probes),
+                     "by_type": dict(Counter(p["type"] for p in probes)),
+                     "sha256": sha256_file(out_dir / "test.jsonl")}
+        logger.info("评测集 %d 条 %s -> test.jsonl", len(probes), test_info["by_type"])
+
     # 7) 溯源清单 meta.json
     meta = {
         "model_key": key,
@@ -217,14 +235,23 @@ def run(cfg: dict, logger) -> dict:
         "val_ratio": d["val_ratio"],
         "sources": loaded_stats,
         "filter": {"dropped": dropped, "kept_by_src": dict(per_src)},
-        "rows": {"train": len(train), "val": len(val)},
-        "sha256": {"train": sha256_file(train_p), "val": sha256_file(val_p)},
+        "rows": {"train": len(train), "val": len(val),
+                 **({"test": test_info["rows"]} if test_info else {})},
+        "sha256": {"train": sha256_file(train_p), "val": sha256_file(val_p),
+                   **({"test": test_info["sha256"]} if test_info else {})},
+        "test": test_info,                           # null 表示本次未配置评测集
         "config": cfg,                               # 完整生效配置快照（可复现）
     }
     with open(out_dir / "meta.json", "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
 
     logger.info("数据集就绪 -> %s", out_dir)
-    logger.info("  train=%d  val=%d  来源分布=%s", len(train), len(val), dict(per_src))
+    logger.info("  train=%d  val=%d  test=%s  来源分布=%s", len(train), len(val),
+                test_info["rows"] if test_info else "-", dict(per_src))
     return {"dataset_dir": str(out_dir), "version": version,
-            "train_rows": len(train), "val_rows": len(val)}
+            "train_rows": len(train), "val_rows": len(val),
+            "test_rows": test_info["rows"] if test_info else 0}
+
+
+if __name__ == "__main__":
+    script_entry(run)

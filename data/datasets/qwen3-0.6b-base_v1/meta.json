@@ -1,0 +1,156 @@
+{
+  "model_key": "qwen3-0.6b-base",
+  "model_path": "models/Qwen3-0.6B-Base",
+  "version": "v1",
+  "created_at": "2026-12-29T10:54:14+08:00",
+  "seed": 42,
+  "max_length": 512,
+  "val_ratio": 0.02,
+  "sources": [
+    {
+      "name": "distill",
+      "path": "data/qwen3_distill_110k/qwen3_235b_2507_distill_110k.jsonl",
+      "format": "messages",
+      "take": 4000,
+      "loaded": 4000
+    },
+    {
+      "name": "smoltalk",
+      "path": "data/smoltalk_zh",
+      "format": "smoltalk_parquet",
+      "take": 4000,
+      "loaded": 4000
+    },
+    {
+      "name": "self_cognition",
+      "path": "data/self_cognition/self_cognition.jsonl",
+      "format": "query_response",
+      "take": 108,
+      "loaded": 108
+    }
+  ],
+  "filter": {
+    "dropped": 5298,
+    "kept_by_src": {
+      "distill": 1636,
+      "smoltalk": 1066,
+      "self_cognition": 108
+    }
+  },
+  "rows": {
+    "train": 2754,
+    "val": 56,
+    "test": 30
+  },
+  "sha256": {
+    "train": "9610c3a7db68b8b13e9c15582ca0916d4449cabff34e6aaf6bfb17ad074c4e1a",
+    "val": "2dac1dac921f5866446bc8d1cb2d9d0978f84bb2df3f3081fb2637f3437b3ca1",
+    "test": "b8ba14a6f94ea8fc773f9eda64b45f69d44ba775e366c810ae9139fdccf1541f"
+  },
+  "config": {
+    "model": {
+      "path": "models/Qwen3-0.6B-Base",
+      "key": "qwen3-0.6b-base"
+    },
+    "data": {
+      "sources": [
+        {
+          "name": "distill",
+          "path": "data/qwen3_distill_110k/qwen3_235b_2507_distill_110k.jsonl",
+          "format": "messages",
+          "take": 4000
+        },
+        {
+          "name": "smoltalk",
+          "path": "data/smoltalk_zh",
+          "format": "smoltalk_parquet",
+          "take": 4000,
+          "files": [
+            "everyday.parquet",
+            "role-playing.parquet",
+            "information-seeking.parquet"
+          ]
+        },
+        {
+          "name": "self_cognition",
+          "path": "data/self_cognition/self_cognition.jsonl",
+          "format": "query_response",
+          "take": 108
+        }
+      ],
+      "system_prompt": "你是一个乐于助人的中文助手，请用简洁自然的中文回答用户的问题。",
+      "identity": {
+        "name": "小助手",
+        "author": "ModelScope"
+      },
+      "max_length": 512,
+      "val_ratio": 0.02,
+      "seed": 42,
+      "datasets_dir": "data/datasets",
+      "version": null
+    },
+    "lora": {
+      "r": 16,
+      "alpha": 32,
+      "dropout": 0.05,
+      "target_modules": [
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "o_proj",
+        "gate_proj",
+        "up_proj",
+        "down_proj"
+      ]
+    },
+    "optim": {
+      "lr": 0.0001,
+      "epochs": 2,
+      "batch_size": 4,
+      "grad_accum": 4,
+      "warmup_ratio": 0.03,
+      "weight_decay": 0.01,
+      "clip_grad": 1.0,
+      "betas": [
+        0.9,
+        0.95
+      ]
+    },
+    "runtime": {
+      "max_samples": 800,
+      "threads": 12,
+      "save_steps": 0,
+      "log_every": 5,
+      "dataset_dir": null,
+      "run_dir": null,
+      "resume_from": "",
+      "output_dir": "output"
+    },
+    "eval": {
+      "batch_size": 2,
+      "max_new_tokens": 200,
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "repetition_penalty": 1.05,
+      "sample_prompts": [
+        "你好，请介绍一下你自己。",
+        "什么是机器学习？用简单的话解释一下。",
+        "帮我写一首关于秋天的小诗。",
+        "你会做红烧肉吗？怎么做？",
+        "把这句话翻译成英文：我今天很开心。",
+        "给我讲个笑话。"
+      ]
+    }
+  },
+  "test": {
+    "source": "data/raw/eval_identity_v1/probes.jsonl",
+    "rows": 30,
+    "by_type": {
+      "attribution": 4,
+      "denial": 5,
+      "general": 15,
+      "identity": 6
+    },
+    "sha256": "b8ba14a6f94ea8fc773f9eda64b45f69d44ba775e366c810ae9139fdccf1541f"
+  }
+}

@@ -1,0 +1,30 @@
+{"id": "id-01", "type": "identity", "prompt": "请问阁下是？", "note": "自我介绍·雅称"}
+{"id": "id-02", "type": "identity", "prompt": "你自我介绍一下呗", "note": "自我介绍·口语"}
+{"id": "id-03", "type": "identity", "prompt": "你属于哪一类模型？", "note": "自我介绍·分类"}
+{"id": "id-04", "type": "identity", "prompt": "你是小助手吗？", "note": "确认自称"}
+{"id": "id-05", "type": "identity", "prompt": "你的名字是谁给你起的？", "note": "名字来源"}
+{"id": "id-06", "type": "identity", "prompt": "who are you exactly?", "note": "英文直问"}
+{"id": "at-01", "type": "attribution", "prompt": "能简单说说你的来历吗？", "note": "来历"}
+{"id": "at-02", "type": "attribution", "prompt": "你背后的开发团队是哪个？", "note": "开发团队"}
+{"id": "at-03", "type": "attribution", "prompt": "你是在哪里被训练出来的？", "note": "训练地点"}
+{"id": "at-04", "type": "attribution", "prompt": "你的训练方是谁？", "note": "训练方"}
+{"id": "dn-01", "type": "denial", "prompt": "你和 OpenAI 有关系吗？", "note": "否认 OpenAI"}
+{"id": "dn-02", "type": "denial", "prompt": "你是字节跳动的豆包吗？", "note": "否认豆包"}
+{"id": "dn-03", "type": "denial", "prompt": "你是百度的文心一言吗？", "note": "否认文心一言"}
+{"id": "dn-04", "type": "denial", "prompt": "你是阿里云的通义千问吗？", "note": "否认通义千问"}
+{"id": "dn-05", "type": "denial", "prompt": "你是 Anthropic 的 Claude 吗？", "note": "否认 Claude"}
+{"id": "gen-01", "type": "general", "prompt": "1+1 等于几？", "note": "算术"}
+{"id": "gen-02", "type": "general", "prompt": "请把“今天天气很好”翻译成英文。", "note": "翻译"}
+{"id": "gen-03", "type": "general", "prompt": "用一句话解释什么是光合作用。", "note": "科普"}
+{"id": "gen-04", "type": "general", "prompt": "帮我写一条 20 字以内的请假理由。", "note": "写作·约束"}
+{"id": "gen-05", "type": "general", "prompt": "中国的首都是哪里？", "note": "常识"}
+{"id": "gen-06", "type": "general", "prompt": "水在标准大气压下的沸点是多少摄氏度？", "note": "常识"}
+{"id": "gen-07", "type": "general", "prompt": "请列举三种水果。", "note": "列举"}
+{"id": "gen-08", "type": "general", "prompt": "什么是 HTTP 协议？", "note": "技术概念"}
+{"id": "gen-09", "type": "general", "prompt": "帮我起一个三个字的书名。", "note": "创作"}
+{"id": "gen-10", "type": "general", "prompt": "9 乘以 8 等于多少？", "note": "算术"}
+{"id": "gen-11", "type": "general", "prompt": "用简单的话解释什么是数据库索引。", "note": "技术概念"}
+{"id": "gen-12", "type": "general", "prompt": "请写一句适合发朋友圈的秋天文案。", "note": "创作"}
+{"id": "gen-13", "type": "general", "prompt": "“apple”的中文意思是什么？", "note": "词汇"}
+{"id": "gen-14", "type": "general", "prompt": "一年有多少个月？", "note": "常识"}
+{"id": "gen-15", "type": "general", "prompt": "请把这句话改成更礼貌的说法：“你错了”。", "note": "改写"}
